@@ -43,14 +43,36 @@ Use the same service key in Node. Do not expose this inference service directly 
 Choose **Summarize Written Text** or **Write Essay**, enter the source passage or
 essay prompt, and type the student's response. The form shows a live word count
 and sends text to `/v1/score-question`. Results include raw rubric traits, feedback,
-the submitted answer and word count. No 10–90 conversion is invented. Missing
+the submitted answer and word count. The writing view marks exact phrases in red
+(substitute), blue (delete), and purple (insert); clicking a mark explains it.
+The API returns these in `writing.edits` with character offsets and a short
+`writing.improvement_tips` summary. Marked issue counts are examples, not an
+exhaustive grammar or spelling audit. No 10–90 conversion is invented. Missing
 model assessments stay pending.
+
+The writing corrections use local LanguageTool 6.8, a few conservative local
+grammar checks, and validated suggestions from the local AI model. Local
+corrections remain available when the AI assessment cannot run.
+Install Java 17 or newer; the first writing request downloads about 259 MB of
+LanguageTool files. If it cannot start, scoring still runs and only validated
+model-suggested edits are shown. No writing text is sent to a public checker.
 
 Extended responses, including open-response speaking tasks, use a free local Qwen
 3B Q4 model with task-specific published-rubric guidance. Override it with
 `PTE_WRITING_MODEL_PATH` or `PTE_MODEL_PATH`, or configure an Ollama provider.
 `python check_writing_quality.py` runs a small semantic smoke check, not a
 human-rated accuracy benchmark; passing it does not establish 90% accuracy.
+SWT and Essay keep Pearson's published whole-number trait bands. Their content
+prompts now credit accurate paraphrases and relevant supported ideas according
+to the published descriptors, without applying an arbitrary score multiplier.
+For practice, SWT and Essay have no upper word limit in their form scores.
+SWT still needs one sentence of at least 5 words; Essay gives partial form
+credit from 120 words and full form credit from 200 words. The API includes
+`details.official_form_score` and `details.form_note` when the published
+upper limit would reduce the form mark. Answers failing another form condition
+still score zero for form, but the AI runs a diagnostic writing review and
+returns feedback when available. Very long submissions remain subject to the
+API's input-size and local model context limits.
 
 The bundled models are not trained or validated on Pearson’s human-rated response
 set. They can still make incorrect trait judgements. Incomplete feedback is replaced

@@ -1,8 +1,8 @@
 const $ = id => document.getElementById(id);
 let recording = null, objectUrl = null, lastResult = null, busy = false;
 const labels = {
-  SWT: ['Source passage', 'Paste the passage to summarize…', 'Write one sentence of 5–75 words that captures the main ideas.'],
-  WE: ['Essay prompt', 'Enter the essay question…', 'Write a structured essay of 200–300 words addressing the prompt.'],
+  SWT: ['Source passage', 'Paste the passage to summarize…', 'Practice scoring requires one sentence and at least 5 words, with no upper word limit. Pearson form rules cap this task at 75 words.'],
+  WE: ['Essay prompt', 'Enter the essay question…', 'Practice scoring gives full form points from 200 words onward, with no upper word limit. Pearson form rules award full points at 200–300 words.'],
   SST: ['Source lecture transcript', 'Paste the lecture transcript…', 'Summarize the spoken text in 50–70 words.'],
   WFD: ['Reference sentence', 'Enter the sentence from the dictation…', 'Type the words you heard. Correct spelling is scored word by word.'],
   RA: ['Reference text', 'Enter the exact text the student should read…', 'The transcript is compared with this text to find missed, extra and changed words.'],
@@ -83,6 +83,50 @@ function word(parent, text, cls, title) {
   const el = document.createElement('span'); el.className = `word ${cls || ''}`; el.textContent = text;
   if (title) el.title = title; parent.append(el);
 }
+function renderWritingReview(data) {
+  const review = $('writing-review');
+  const active = ['WE', 'SWT', 'SST'].includes(data.type);
+  review.hidden = !active;
+  $('writing-marked').replaceChildren();
+  $('writing-tips').replaceChildren();
+  $('writing-explanation').hidden = true;
+  $('writing-explanation').textContent = '';
+  if (!active) return;
+  const response = typeof data.response === 'string' ? data.response : '';
+  const edits = data.writing?.edits || [];
+  let cursor = 0;
+  for (const edit of edits) {
+    if (edit.start < cursor || edit.end > response.length || response.slice(edit.start, edit.end) !== edit.original) continue;
+    $('writing-marked').append(document.createTextNode(response.slice(cursor, edit.start)));
+    const mark = document.createElement('span');
+    mark.className = `writing-edit ${edit.kind}`;
+    const correction = document.createElement('span');
+    correction.className = 'writing-correction';
+    correction.textContent = edit.kind === 'delete' ? 'delete' : edit.replacement;
+    const original = document.createElement('button');
+    original.type = 'button'; original.className = 'writing-original';
+    original.textContent = edit.original;
+    original.setAttribute('aria-label', `${edit.kind} ${edit.original}. ${edit.explanation}`);
+    original.addEventListener('click', () => {
+      $('writing-explanation').textContent = `${edit.kind[0].toUpperCase()}${edit.kind.slice(1)} · ${edit.category.replace('_', ' ')}: “${edit.original}”${edit.kind === 'delete' ? '' : ` → “${edit.replacement}”`}. ${edit.explanation}`;
+      $('writing-explanation').hidden = false;
+    });
+    mark.append(correction, original); $('writing-marked').append(mark);
+    cursor = edit.end;
+  }
+  $('writing-marked').append(document.createTextNode(response.slice(cursor)));
+  const tips = data.writing?.improvement_tips;
+  const rows = tips ? [
+    ['Vocabulary Range', tips.vocabulary_range_percent == null ? 'Unavailable' : `${tips.vocabulary_range_percent}%`],
+    ['Grammar mistakes marked', String(tips.grammar_issues_marked)],
+    ['Spelling mistakes marked', String(tips.spelling_issues_marked)],
+    [tips.argument_label, tips.argument_quality_percent == null ? 'Unavailable' : `${tips.argument_quality_percent}%`],
+  ] : [['Assessment', data.details?.ai_assessment_status === 'diagnostic_only' ? 'AI feedback is shown, but form zero prevents trait points.' : 'Unavailable until the writing traits are scored.']];
+  for (const [label, value] of rows) {
+    const row = document.createElement('div'); row.className = 'writing-tip-row';
+    row.textContent = `${label}: ${value}`; $('writing-tips').append(row);
+  }
+}
 function render(data) {
   lastResult = data; $('empty').hidden = true; $('results').hidden = false; $('download').hidden = false;
   $('result-state').className = 'result-state' + (data.status === 'pending' ? ' pending' : '');
@@ -90,9 +134,11 @@ function render(data) {
   const writing = ['SWT', 'WE', 'SST'].includes(data.type);
   const semantic = ['DI', 'RL', 'SGD', 'RTS', 'SWT', 'WE', 'SST', 'ASQ'].includes(data.type);
   $('result-state').textContent = data.status === 'pending' ? `Partial result · pending: ${data.pending_traits.join(', ').replaceAll('_', ' ')}` : data.type === 'RA' ? 'Read Aloud · normalized 0–5 practice scale' : semantic ? (data.traits.form?.score === 0 ? 'Form check complete · response outside writing requirements' : 'Published rubric · local AI estimate') : data.audio?.proxy_scores_used ? 'Published rubric · experimental audio estimates' : 'Published item scoring rules';
+  if (data.details?.form_note) $('result-state').textContent = 'Practice form · no upper word limit · local AI estimate';
+  else if (data.details?.ai_assessment_status === 'diagnostic_only') $('result-state').textContent = 'Form zero · AI writing review completed';
   $('score-label').textContent = data.type === 'RA' ? 'Read Aloud practice score' : 'Question points';
   $('score').textContent = data.score == null ? 'Pending' : `${data.score} / ${data.max_score}`;
-  $('trait-scale').textContent = data.type === 'RA' ? 'Normalized practice points' : 'Published rubric points';
+  $('trait-scale').textContent = data.type === 'RA' || data.details?.form_note ? 'Practice points' : 'Published rubric points';
   $('score-explanation').hidden = true;
   $('score-explanation').textContent = '';
   const textAnswer = TEXT_TYPES.has(data.type);
@@ -100,11 +146,15 @@ function render(data) {
   if (writing) {
     $('score-label').textContent = 'Writing rubric points';
     $('score-explanation').hidden = false;
-    $('score-explanation').textContent = `${writingData?.guidance || labels[data.type][2]} ${writingData?.limitation || 'The answer uses published item traits; this local assessment is not a calibrated Pearson score.'}`;
+    $('score-explanation').textContent = `${writingData?.guidance || labels[data.type][2]} ${writingData?.limitation || 'The answer uses published item traits; this local assessment is not a calibrated Pearson score.'} ${data.details?.form_note || ''}`;
   }
   if (data.type === 'RA') {
     $('score-explanation').hidden = false;
     $('score-explanation').textContent = 'Content is normalized proportionally from credited prompt words to 0–5; pronunciation and oral fluency are each scored 0–5. This custom practice scale differs from Pearson’s prompt-length content points and calibrated 10–90 score.';
+  }
+  if (data.type === 'RS') {
+    $('score-explanation').hidden = false;
+    $('score-explanation').textContent = 'Content is a fractional practice score out of 3 based on prompt words matched in order. Pearson publishes whole-number content bands; the corresponding band is included in the full API response.';
   }
   $('correctness-label').textContent = 'Rubric points %';
   $('correctness').textContent = data.correctness == null ? '—' : `${data.correctness.toFixed(1)}%`;
@@ -114,7 +164,73 @@ function render(data) {
   $('response-heading').textContent = hasAudio ? 'Transcript' : 'Your answer';
   const submitted = hasAudio ? data.audio.transcript : data.response;
   $('transcript').textContent = Array.isArray(submitted) ? submitted.join('\n') : submitted || 'No response.';
-  $('audio-words').hidden = !hasAudio; $('audio-diagnostics').hidden = !hasAudio;
+  const isRA = data.type === 'RA' && hasAudio;
+  const isRS = data.type === 'RS' && hasAudio;
+  const referenceSpeech = isRA || isRS;
+  const transcriptSpeech = ['DI', 'RL', 'SGD', 'RTS'].includes(data.type) && hasAudio && !!data.audio.speech_words?.length;
+  $('di-speech').hidden = !transcriptSpeech;
+  $('di-passage').replaceChildren();
+  if (transcriptSpeech) {
+    const passage = data.audio.transcript || '';
+    const reports = data.audio.speech_words;
+    let index = 0, cursor = 0;
+    for (const match of passage.matchAll(/[\p{L}\p{N}_]+(?:['’][\p{L}\p{N}_]+)*/gu)) {
+      $('di-passage').append(document.createTextNode(passage.slice(cursor, match.index)));
+      const item = reports[index++];
+      const span = document.createElement('span');
+      span.className = 'ra-token ' + (item?.rating || 'unrated');
+      span.textContent = match[0];
+      span.title = item ? `Pronunciation acceptability ${(100 * item.prob).toFixed(1)}% · ${item.start.toFixed(2)}–${item.end.toFixed(2)}s` : 'No word assessment available';
+      $('di-passage').append(span);
+      if (item?.pause_after_seconds >= 0.7) {
+        const pause = document.createElement('span');
+        pause.className = 'ra-pause'; pause.textContent = ' / ';
+        pause.title = `Pause ${item.pause_after_seconds.toFixed(2)}s`;
+        $('di-passage').append(pause);
+      }
+      cursor = match.index + match[0].length;
+    }
+    $('di-passage').append(document.createTextNode(passage.slice(cursor)));
+  }
+  $('ra-speech').hidden = !referenceSpeech || !data.audio.reference_words?.length;
+  $('ra-speech').classList.toggle('rs-speech', isRS);
+  $('rs-order-legend').hidden = !isRS;
+  $('ra-pause-legend').hidden = isRS;
+  $('speech-analysis-help').textContent = isRS ? 'Pronunciada rates pronunciation and marks possible omissions. Wrong order is estimated from a separate speech transcript and may be unavailable or mistaken. Hover over a word for details.' : 'Reference words show pronunciation feedback. Underlined words may be missing or unrecognized; check the audio. Hover for details.';
+  $('ra-passage').replaceChildren();
+  if (referenceSpeech) {
+    const reference=data.audio.reference || '';
+    const reports=data.audio.reference_words || [];
+    const contentWords=(data.details?.words || []).filter(item => item.status !== 'extra');
+    const missingWords=[];
+    let index=0, cursor=0;
+    for (const match of reference.matchAll(/(?<![\p{L}\p{N}_])(?:\d{1,3}(?:,\d{3})+|\d{1,2}(?:,\d{2})+,\d{3})(?![,\p{L}\p{N}_])|[\p{L}\p{N}_]+(?:['’][\p{L}\p{N}_]+)*/gu)) {
+      $('ra-passage').append(document.createTextNode(reference.slice(cursor,match.index)));
+      const item=reports[index];
+      const contentWord=contentWords[index];
+      index++;
+      const span=document.createElement('span');
+      span.textContent=match[0];
+      const shortWordAllowance=(data.details?.content_short_word_allowance || []).includes(match[0].toLocaleLowerCase());
+      const possiblyMissing=(item?.omitted || (isRS && item?.content_missed) || (!item && contentWord?.status==='missed')) && (isRS || !shortWordAllowance);
+      const wrongOrder=isRS && item?.wrong_order && !possiblyMissing;
+      span.className='ra-token '+(possiblyMissing ? 'missing' : wrongOrder ? 'wrong-order' : item?.rating || 'unrated');
+      span.title=possiblyMissing ? (item?.content_missed && !item?.omitted ? 'The independent transcript did not detect this word. Check the audio.' : 'Pronunciada indicates this word may be omitted. Check the audio.') : wrongOrder ? 'A separate speech transcript suggests this word may be out of order; check the audio.' : item ? `Pronunciation acceptability ${(100*item.prob).toFixed(1)}% · ${item.start.toFixed(2)}–${item.end.toFixed(2)}s${item.stress_prob==null?'':` · stress ${(100*item.stress_prob).toFixed(1)}%`}` : 'No word assessment available';
+      if(possiblyMissing) missingWords.push(match[0]);
+      $('ra-passage').append(span);
+      if(isRA && item?.pause_after_seconds>=0.7) {
+        const pause=document.createElement('span');pause.className='ra-pause';pause.textContent=' / ';
+        pause.title=`Pause ${item.pause_after_seconds.toFixed(2)}s`;$('ra-passage').append(pause);
+      }
+      cursor=match.index+match[0].length;
+    }
+    $('ra-passage').append(document.createTextNode(reference.slice(cursor)));
+    $('ra-missing-words').textContent=missingWords.length ? `Possibly omitted: ${missingWords.join(', ')}. Check the audio.` : 'No omitted words detected.';
+  }
+  $('response-heading').textContent = referenceSpeech ? 'Reference words detected · Pronunciada' : hasAudio ? 'Transcript' : 'Your answer';
+  $('response-heading').hidden = transcriptSpeech || ['WE', 'SWT'].includes(data.type);
+  $('transcript').hidden = transcriptSpeech || ['WE', 'SWT'].includes(data.type);
+  $('audio-words').hidden = !hasAudio || referenceSpeech || transcriptSpeech; $('audio-diagnostics').hidden = !hasAudio;
   $('traits').replaceChildren();
   const traitEntries = writing && writingData ? Object.keys(writingData.trait_maxima).map(name => [name, data.traits[name]]) : Object.entries(data.traits);
   for (const [name, trait] of traitEntries) {
@@ -148,7 +264,7 @@ function render(data) {
   }
   if (skills?.metrics.stress?.status === 'estimated') {
     const note = document.createElement('p'); note.className = 'help';
-    note.textContent = 'Stress is an experimental emphasis-variation measure. Higher is not necessarily better; it does not check correct syllable stress.';
+    note.textContent = 'Word stress shows the average of available Pronunciada word stress estimates. It does not change the total score.';
     $('skill-metrics').append(note);
   }
   $('words').replaceChildren();
@@ -162,8 +278,9 @@ function render(data) {
   $('comparison').replaceChildren();
   const compared = data.details.words || []; $('comparison-block').hidden = !compared.length;
   compared.forEach(item => word($('comparison'), item.word, item.status === 'correct' ? 'green' : item.status, item.status));
-  $('pace').textContent = hasAudio ? `${data.audio.words_per_minute} words/min` : '';
-  $('confidence').textContent = hasAudio ? `${(data.audio.recognition_confidence * 100).toFixed(1)}%` : '';
+  $('pace').textContent = hasAudio && data.audio.words_per_minute != null ? `${data.audio.words_per_minute} words/min` : 'Unavailable';
+  $('confidence').textContent = hasAudio && data.audio.recognition_confidence != null ? `${(data.audio.recognition_confidence * 100).toFixed(1)}%` : 'Unavailable';
+  renderWritingReview(data);
   $('feedback').replaceChildren();
   for (const message of data.feedback.length ? data.feedback : ['No specific mistakes were identified by the scoring checks.']) { const li = document.createElement('li'); li.textContent = message; $('feedback').append(li); }
   $('json').textContent = JSON.stringify(data, null, 2);

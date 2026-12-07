@@ -3,13 +3,12 @@
 <head>
   <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
   <title>PTE Practice Lab</title>
-  <link rel="stylesheet" href="/ui/style.css">
-  <script src="/ui/app.js" defer></script>
+  <link rel="stylesheet" href="/ui/style.css?v=writing-review-1">
+  <script src="/ui/app.js?v=sst-inline-review-1" defer></script>
 </head>
 <body>
-  <header><a class="brand" href="/">PTE<span>Practice Lab</span></a><span id="connection" class="connection">Checking service…</span></header>
   <main>
-    <div class="intro"><span class="eyebrow">LOCAL PRACTICE WORKSPACE</span><h1>Hear it. Test it.<br><span>Understand your response.</span></h1><p>Practice every PTE Academic question type with published item rules and clear feedback.</p></div>
+    <div class="intro"><h1>Hear it. Test it.</h1><p>Practice every PTE Academic question type with published item rules and clear feedback.</p></div>
     <div class="workspace">
       <section class="input-panel" aria-labelledby="input-heading">
         <h2 id="input-heading">Your recording</h2>
@@ -47,7 +46,7 @@
           <div id="result-state" class="result-state"></div>
           <div class="metrics"><div><span id="score-label">Raw practice score</span><strong id="score">—</strong></div><div><span id="correctness-label">Correctness</span><strong id="correctness">—</strong></div><div><span id="length-label">Audio length</span><strong id="duration">—</strong></div></div>
           <p id="score-explanation" class="help" hidden></p>
-          <h3 id="response-heading">Transcript</h3><p id="transcript" class="transcript"></p>
+          <section id="ra-speech" hidden><h3>AI Speech Recognition</h3><div class="ra-legend"><span class="good">&#9679;</span> Good <span class="average">&#9679;</span> Average <span class="bad">&#9679;</span> Bad <span class="missing">&#9679;</span> Omitted <span id="rs-order-legend" hidden><span class="wrong-order">S&#x335;</span> Wrong order</span><span id="ra-pause-legend">&nbsp; / Pause &ge;0.7s</span></div><p id="ra-passage"></p><p id="ra-missing-words" class="help"></p><p id="speech-analysis-help" class="help">Reference words show pronunciation feedback. Underlined words may be missing or unrecognized; check the audio. Hover for details.</p></section><section id="di-speech" hidden><h3>AI Speech Recognition</h3><div class="ra-legend"><span class="good">&#9679;</span> Good <span class="average">&#9679;</span> Average <span class="bad">&#9679;</span> Bad <span>&nbsp; / Pause &ge;0.7s</span></div><p id="di-passage"></p><p class="help">Colors show Pronunciada pronunciation estimates for recognized words. Hover over a word for its rating; recognition mistakes can affect these estimates.</p></section><h3 id="response-heading">Transcript</h3><p id="transcript" class="transcript"></p>
           <div class="section-head"><h3>Trait scores</h3><span id="trait-scale" class="muted">Raw points</span></div><div id="traits"></div>
           <section id="skill-analysis" aria-labelledby="skill-heading" hidden>
             <h3 id="skill-heading">Skill Analysis</h3>
@@ -57,6 +56,14 @@
           <div id="audio-words"><h3>Word confidence &amp; pauses</h3><p class="help">Green ≥80%, yellow ≥50%, red &lt;50% recognition confidence. A slash marks a pause of 0.5 seconds or longer.</p><div id="words" class="words"></div></div>
           <div id="comparison-block"><h3>Content comparison</h3><p class="help">Red words were missed. Crossed-out words were added or replaced.</p><div id="comparison" class="words"></div></div>
           <div id="audio-diagnostics" class="diagnostics"><div><span>Speaking pace</span><strong id="pace"></strong></div><div><span>Recognition confidence</span><strong id="confidence"></strong></div></div>
+          <section id="writing-review" class="writing-review" hidden>
+            <div class="writing-legend"><div>Errors: <span class="writing-dot substitute"></span> Substitute <span class="writing-dot delete"></span> Delete <span class="writing-dot insert"></span> Insert</div><span>* Click colored words for explanation</span></div>
+            <div id="writing-marked" class="writing-marked"></div>
+            <div id="writing-explanation" class="writing-explanation" role="status" aria-live="polite" hidden></div>
+            <h3 class="writing-tips-heading">✿ AI Improvement Tips</h3>
+            <div id="writing-tips" class="writing-tips"></div>
+            <p class="help">Highlighted corrections come from the local language checker, grammar rules, and validated AI suggestions when available. Percentages reflect rubric trait scores; counts show marked examples, not every possible error.</p>
+          </section>
           <h3>Mistakes &amp; how to improve</h3><ul id="feedback"></ul>
           <details class="raw"><summary>Full API response</summary><pre id="json"></pre></details>
         </div>

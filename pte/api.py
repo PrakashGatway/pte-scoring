@@ -35,7 +35,7 @@ def authorize(x_service_key: str | None = Header(default=None)):
 
 @app.get('/health')
 def health():
-    return {'status':'ok','llm_enabled':assessor.enabled,'llm_provider':assessor.provider,'llm_loaded':assessor._local is not None,'whisper_model':audio_processor.model_name,'speech_assessor':'local_uncalibrated_proxy_or_external_evidence'}
+    return {'status':'ok','llm_enabled':assessor.enabled,'llm_provider':assessor.provider,'llm_loaded':assessor._local is not None,'whisper_model':audio_processor.model_name,'read_aloud_transcription_model':'Pronunciada reference alignment','speech_assessor':'pronunciada_for_read_aloud_and_repeat_sentence'}
 
 @app.get('/v1/question-types',dependencies=[Depends(authorize)])
 def question_types(): return {'types':list(TARGETS),'aliases':ALIASES,'weights':WEIGHTS,'targets':TARGETS,'rubrics':RUBRICS,
@@ -43,7 +43,10 @@ def question_types(): return {'types':list(TARGETS),'aliases':ALIASES,'weights':
     'score_limitations':'This service does not reproduce Pearson’s proprietary calibrated 10–90 score engine. Local AI and acoustic marks are estimates; attempt weights and targets are practice assumptions.'}
 
 @app.post('/v1/score-question',dependencies=[Depends(authorize)])
-def question(body: Question): return score_question(body,assessor)
+def question(body: Question):
+    if body.type=='RS' and body.speech is None:
+        raise HTTPException(422,'Repeat Sentence needs audio for Pronunciada scoring. POST the recording to /v1/score-audio with question.type=RS, question.reference, and audio_base64.')
+    return score_question(body,assessor)
 
 @app.post('/v1/score-attempt',dependencies=[Depends(authorize)])
 def attempt(body: Attempt): return build_report(body,assessor)
