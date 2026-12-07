@@ -7,6 +7,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from .models import Question, SpeechEvidence, SpeechWord
 from .config import SPOKEN
 from .engine import score_question, tokens
+from .feedback import learner_feedback
 
 RA_CONTENT_SHORT_WORDS = frozenset({'the', 'a', 'an', 'be', 'to', 'of', 'in', 'on', 'at', 'as', 'is', 'it', 'and', 'or', 'for'})
 
@@ -241,6 +242,7 @@ class AudioProcessor:
                 result['details']['content_source']='situation_prompt'
             result['feedback'].append(f'{q.type} pronunciation uses Pronunciada aligned to the recognized transcript. Recognition errors or omitted words are not measured as pronunciation errors; content is assessed separately against the {content_source}.')
         if rs_retry:
+            result['details']['audio_retry_reason']=rs_retry
             result['details']['partial_asr_content_estimate']=result['traits'].get('content',{}).get('score')
             result['traits'].pop('content',None)
             result['pending_traits']=['content','pronunciation','oral_fluency']
@@ -358,4 +360,5 @@ class AudioProcessor:
         if body.allow_proxy_scores and q.type not in {'RA','RS'} and q.speech is not None and q.speech.source=='uncalibrated_local_asr_and_timing_proxy':
             result['method']='uncalibrated_audio_practice_proxy'
             result['feedback'].append('Audio trait scores and colors are uncalibrated ASR/timing proxies.')
+        result['feedback']=learner_feedback(result['feedback'],q.type)
         return result

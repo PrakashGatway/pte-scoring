@@ -296,7 +296,8 @@ def test_bundled_model_cannot_award_misleading_writing_scores(monkeypatch):
     r=score_question(q('SWT',reference='Libraries provide books.',response='Bananas are delicious and football is a popular sport.'),LocalAssessor())
     assert r['status']=='pending'
     assert r['status']=='pending'
-    assert 'failed relevance checks' in ' '.join(r['feedback'])
+    assert 'failed relevance checks' in r['details']['assessment_error']
+    assert all('model' not in message.lower() for message in r['feedback'])
 
 def test_llm_unavailable_not_fake_score():
     r=score_question(q('DI',prompt='A chart of rising sales',response='The sales increase.'),NoLLM())

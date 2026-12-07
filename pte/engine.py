@@ -5,6 +5,7 @@ from difflib import SequenceMatcher
 from .config import RUBRICS, WEIGHTS, TARGETS, SECTIONS, SPOKEN
 from .llm import OllamaAssessor, AssessmentUnavailable
 from .writing import verified_writing_feedback, verified_sst_feedback, writing_annotations, improvement_tips
+from .feedback import learner_feedback
 
 _sst_annotation_pool=ThreadPoolExecutor(max_workers=1,thread_name_prefix='sst-annotations')
 
@@ -402,7 +403,7 @@ def score_question(q,assessor=None):
                     method='practice_form_without_upper_limit_with_local_ai_estimates'
         needed={k:m for k,m in maxima.items() if k not in traits and k not in {'pronunciation','oral_fluency'}}
         if traits.get('form',{}).get('score')==0:
-            feedback.append('Form is zero. The response receives no points.')
+            feedback.append('Your answer does not meet this question’s format requirements. Check its length and structure, then try again.')
             if t in {'SWT','WE'}:
                 feedback.append('Word count: '+str(len(tokens(q.response)))+'. To meet form: '+'; '.join(writing_form_issues(t,q.response))+'.')
             elif t=='SST':
@@ -416,6 +417,7 @@ def score_question(q,assessor=None):
                     feedback.extend(verified_writing_feedback(diagnostic.get('feedback',[]),q.response))
                     writing_edits,writing_edit_source=writing_annotations(q.response,diagnostic.get('writing_edits',[]))
                 except AssessmentUnavailable as e:
+                    details['assessment_error']=str(e)
                     feedback.append('AI writing review unavailable: '+str(e))
                     writing_edits,writing_edit_source=writing_annotations(q.response,[])
         else:
@@ -481,6 +483,7 @@ def score_question(q,assessor=None):
                                     else verified_sst_feedback(assessment['feedback'],q.response,traits['content']['score']) if t=='SST'
                                     else assessment['feedback'])
                 except AssessmentUnavailable as e:
+                    details['assessment_error']=str(e)
                     if t in {'SWT','WE'}:
                         details['ai_assessment_status']='unavailable'
                         writing_edits,writing_edit_source=writing_annotations(q.response,[])
@@ -495,13 +498,14 @@ def score_question(q,assessor=None):
                 else: feedback.append('Audio pronunciation and fluency evidence required; transcript accuracy is not pronunciation.')
             if traits.get('content',{}).get('score')==0:
                 for k,m in maxima.items(): trait(k,0,m)
-                pending=[]; feedback.append('Content is zero. The response receives no points.')
+                pending=[]; feedback.append('Your answer does not yet cover the question’s key content. Review the prompt and add the relevant ideas or words.')
     maximum=sum(x['max'] for x in traits.values())
     total=sum(x['score'] for x in traits.values())
     correctness=round(100*total/maximum,4) if maximum and not pending else None
     result={'id':q.id,'type':t,'section':SECTIONS[t],'status':'pending' if pending else 'scored',
        'method':method,'score':round(total,4) if not pending else None,'max_score':sum(maxima.values()) if maxima else maximum,
-       'correctness':correctness,'traits':traits,'pending_traits':pending,'details':details,'feedback':feedback,'response':q.response}
+       'correctness':correctness,'traits':traits,'pending_traits':pending,'details':details,
+       'feedback':learner_feedback(feedback,t),'response':q.response}
     if t in {'SWT','WE','SST'}:
         result['writing']={'response':q.response,'word_count':len(tokens(q.response)),
             'guidance':'Write one sentence of at least 5 words; this practice score has no upper word limit.' if t=='SWT' else 'Write an essay of at least 120 words; full practice form points begin at 200 words, with no upper word limit.' if t=='WE' else 'Write a summary of 50–70 words.',

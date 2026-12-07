@@ -284,7 +284,8 @@ def test_repeat_sentence_retry_uses_explicit_asr_fallback(monkeypatch):
     assert result['pending_traits']==['content','pronunciation','oral_fluency']
     assert 'content' not in result['traits']
     assert result['details']['partial_asr_content_estimate']==1.09
-    assert 'too_short' in result['feedback'][-1]
+    assert 'too_short' in result['details']['audio_retry_reason']
+    assert 'Record the full answer' in result['feedback'][-1]
 
 
 @pytest.mark.parametrize('question_type,content_max,short_audio', [('RA', 5, False), ('RS', 3, False), ('RS', 3, True)])
@@ -351,7 +352,7 @@ def test_speaking_reference_tasks_use_pronunciada(monkeypatch, question_type, co
     assert result['traits']['pronunciation']['score'] == 4
     assert result['traits']['oral_fluency']['score'] == 3
     if short_audio:
-        assert any('short recording' in message for message in result['feedback'])
+        assert any('short part of your recording' in message for message in result['feedback'])
     if question_type == 'RS':
         assert result['audio']['order_source'] == 'faster_whisper_independent_transcript'
         assert all(not word['wrong_order'] for word in result['audio']['reference_words'])
